@@ -449,4 +449,21 @@ describe('Feral File declared playlist', () => {
 
     await assert.rejects(resolveDeclaredPlaylist(PAGE, { fetch: fetchImpl }), /off-site/);
   });
+
+  test('uses an empty page body as given instead of fetching the page again', async () => {
+    const requested: string[] = [];
+
+    assert.equal(await resolveDeclaredPlaylist(PAGE, { html: '', fetch: site({}, requested) }), null);
+    assert.deepEqual(requested, []);
+  });
+
+  test('says so when there is no fetch to read with', async () => {
+    const original = globalThis.fetch;
+    Reflect.deleteProperty(globalThis, 'fetch');
+    try {
+      await assert.rejects(resolveDeclaredPlaylist(PAGE), /No fetch implementation/);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
 });

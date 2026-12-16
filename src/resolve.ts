@@ -112,7 +112,12 @@ export async function resolveDeclaredPlaylist(
   if (!site?.resolveDeclaredPlaylist) {
     return null;
   }
-  return site.resolveDeclaredPlaylist(url, options.fetch ?? fetch, options.html);
+  const doFetch = options.fetch ?? globalThis.fetch;
+  if (!doFetch) {
+    // Not `null`: that would read as "nothing declared".
+    throw new Error('No fetch implementation available to read a declared playlist.');
+  }
+  return site.resolveDeclaredPlaylist(url, doFetch, options.html);
 }
 
 /**

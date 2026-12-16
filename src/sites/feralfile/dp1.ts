@@ -146,7 +146,7 @@ export async function readFeralFileDeclaredPlaylist(
 ): Promise<SourcePlaylist | null> {
   let html = htmlHint;
   let base = pageUrl;
-  if (!html) {
+  if (html == null) {
     const page = await fetchImpl(pageUrl.toString(), {
       headers: { Accept: 'text/html,application/xhtml+xml' },
     });
