@@ -11,9 +11,11 @@ import { normalizeTokenCoords } from './validation';
 import type {
   ArtworkSourceFinding,
   ParsedFindInput,
+  ResolveDeclaredPlaylistOptions,
   ResolveTokenInfoOptions,
   ResolveTokenInfosOptions,
   SingleTokenFindingsResult,
+  SourcePlaylist,
   TokenCoords,
   TokenInfoResolution,
   TokenInfoResolutionMethod,
@@ -84,6 +86,38 @@ export async function resolveTokenInfo(
     kind: 'not-found',
     reason: 'Could not extract token information from URL, static DOM, or rendered page.',
   };
+}
+
+/**
+ * resolveDeclaredPlaylist returns the DP-1 playlist a source page itself
+ * publishes, without going through token coordinates, so items with no token
+ * this package supports are kept.
+ *
+ * Returns null when there is nothing declared to read: the input is not a
+ * page of a source that publishes DP-1 documents, the page does not exist
+ * (404), or it declares no playlist. The caller can then use the token
+ * resolvers. Throws when a page or its declared document cannot be read, so a
+ * transient failure is never mistaken for "no playlist" and answered with a
+ * shorter, token-only list.
+ */
+export async function resolveDeclaredPlaylist(
+  input: string,
+  options: ResolveDeclaredPlaylistOptions = {}
+): Promise<SourcePlaylist | null> {
+  const url = parseUrl(input);
+  if (!url) {
+    return null;
+  }
+  const site = matchSite(url, siteAdapters);
+  if (!site?.resolveDeclaredPlaylist) {
+    return null;
+  }
+  const doFetch = options.fetch ?? globalThis.fetch;
+  if (!doFetch) {
+    // Not `null`: that would read as "nothing declared".
+    throw new Error('No fetch implementation available to read a declared playlist.');
+  }
+  return site.resolveDeclaredPlaylist(url, doFetch, options.html);
 }
 
 /**

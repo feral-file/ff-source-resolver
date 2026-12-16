@@ -1,5 +1,10 @@
 export { parseFindInput, parseMarketplaceUrl } from './parse';
-export { resolveFindInput, resolveTokenInfo, resolveTokenInfos } from './resolve';
+export {
+  resolveDeclaredPlaylist,
+  resolveFindInput,
+  resolveTokenInfo,
+  resolveTokenInfos,
+} from './resolve';
 export {
   isValidChain,
   isValidContractAddress,
@@ -17,9 +22,11 @@ export type {
   IndexerChain,
   MarketplaceSource,
   ParsedFindInput,
+  ResolveDeclaredPlaylistOptions,
   ResolveArtworkSourcesContext,
   ResolveTokenInfoOptions,
   ResolveTokenInfosOptions,
+  SourcePlaylist,
   SourceSiteAdapter,
   TokenCoords,
   TokenFindingsResult,

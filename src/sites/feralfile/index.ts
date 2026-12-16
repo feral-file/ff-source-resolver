@@ -8,6 +8,7 @@ import { limitTokenFindings, tokenLimitTarget } from '../../limits';
 import {
   dp1ItemsToArtworkSourceFindings,
   dp1ItemToTokenFinding,
+  readFeralFileDeclaredPlaylist,
   resolveFeralFileDp1Data,
   type FeralFileDp1Item,
 } from './dp1';
@@ -25,6 +26,7 @@ export const feralFileAdapter: SourceSiteAdapter = {
   parseUrl(url: URL): ParsedFindInput {
     return { kind: 'ff-url', identifier: url.pathname.replace(/^\/+|\/+$/g, '') };
   },
+  resolveDeclaredPlaylist: readFeralFileDeclaredPlaylist,
   async resolveTokensFromApi(url, _parsed, fetchImpl, context): Promise<TokenFindingsResult> {
     const data = await resolveFeralFileDp1Data(url, fetchImpl, context?.html, context?.limit);
     const findings: ParsedFindInput[] = [];
