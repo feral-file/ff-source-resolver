@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { dp1ItemsToArtworkSourceFindings, resolveFeralFileDp1Data } from '../src/sites/feralfile/dp1';
+import { resolveDeclaredPlaylist } from '../src/resolve';
 import type { TokenCoords } from '../src/types';
 
 const ETH_COORDS: TokenCoords = {
@@ -377,3 +378,75 @@ function trackingFetch(requested: string[], responses: Record<string, string>): 
     return new Response(body, { status: 200, headers: { 'Content-Type': contentType } });
   }) as typeof fetch;
 }
+
+describe('Feral File declared playlist', () => {
+  const PAGE = 'https://feralfile.com/exhibitions/ex-nihilo-a3c';
+  const DOC = `${PAGE}/playlist.json`;
+  // Served spacing is kept, and neither item has a token this package supports.
+  const BODY = JSON.stringify(
+    {
+      title: 'Ex Nihilo',
+      items: [
+        { source: 'https://cdn.example/a', provenance: { contract: { chain: 'bitmark' } } },
+        { source: 'https://cdn.example/b', provenance: { type: 'offChainURI' } },
+      ],
+      signatures: [{ kid: 'did:key:zExample' }],
+    },
+    null,
+    2
+  );
+
+  function site(responses: Record<string, Response>, requested: string[] = []): typeof fetch {
+    return (async (input: string | URL | Request) => {
+      requested.push(input.toString());
+      return responses[input.toString()]?.clone() ?? new Response(null, { status: 404 });
+    }) as typeof fetch;
+  }
+
+  test("returns an exhibition's own playlist as served, without reading the channel", async () => {
+    const requested: string[] = [];
+    const result = await resolveDeclaredPlaylist(PAGE, {
+      fetch: site(
+        { [PAGE]: new Response(EXHIBITION_PAGE_HTML), [DOC]: new Response(BODY) },
+        requested
+      ),
+    });
+
+    assert.equal(result?.source, 'feralfile');
+    assert.equal(result?.url, DOC);
+    assert.equal(result?.body, BODY);
+    assert.equal(result?.playlist.items.length, 2);
+    assert.deepEqual(requested, [PAGE, DOC]);
+  });
+
+  test('returns null when nothing is declared', async () => {
+    const nothing = site({ [PAGE]: new Response('<html><head></head></html>') });
+
+    assert.equal(await resolveDeclaredPlaylist(PAGE, { fetch: nothing }), null);
+    assert.equal(await resolveDeclaredPlaylist(`${PAGE}-missing`, { fetch: nothing }), null);
+    assert.equal(await resolveDeclaredPlaylist('https://opensea.io/collection/x', { fetch: nothing }), null);
+    assert.equal(await resolveDeclaredPlaylist('not a url', { fetch: nothing }), null);
+  });
+
+  test('throws when the page or its declared document cannot be read', async () => {
+    const page = new Response(EXHIBITION_PAGE_HTML);
+    const cases: Record<string, Response>[] = [
+      { [PAGE]: new Response(null, { status: 503 }) },
+      { [PAGE]: page, [DOC]: new Response(null, { status: 502 }) },
+      { [PAGE]: page, [DOC]: new Response('{"items":[') },
+      { [PAGE]: page, [DOC]: new Response('{"items":[]}') },
+    ];
+    for (const responses of cases) {
+      await assert.rejects(resolveDeclaredPlaylist(PAGE, { fetch: site(responses) }), /Feral File/);
+    }
+  });
+
+  test('refuses a document redirected off feralfile.com', async () => {
+    const redirected = new Response(BODY);
+    Object.defineProperty(redirected, 'url', { value: 'https://evil.example/playlist.json' });
+    const fetchImpl = (async (input: string | URL | Request) =>
+      input.toString() === DOC ? redirected : new Response(EXHIBITION_PAGE_HTML)) as typeof fetch;
+
+    await assert.rejects(resolveDeclaredPlaylist(PAGE, { fetch: fetchImpl }), /off-site/);
+  });
+});

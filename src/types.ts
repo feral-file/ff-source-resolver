@@ -105,6 +105,33 @@ export type ParsedFindInput =
   | { kind: 'raster-artwork'; slug: string }
   | { kind: 'unsupported'; reason: string };
 
+/**
+ * SourcePlaylist is a DP-1 playlist a source page itself declares, handed back
+ * unmodified. This package neither builds nor signs it, and does not verify
+ * its signatures: that is the consumer's job.
+ */
+export interface SourcePlaylist {
+  source: MarketplaceSource;
+  /** Where the document was read from. */
+  url: string;
+  /**
+   * The document text as served. Pass this on when the document must stay as
+   * its publisher signed it, rather than re-serializing `playlist`.
+   */
+  body: string;
+  /**
+   * The parsed document. Only its envelope is checked (an object with a
+   * non-empty `items` array); it is not validated against the DP-1 schema.
+   */
+  playlist: Readonly<Record<string, unknown>> & { readonly items: readonly unknown[] };
+}
+
+export interface ResolveDeclaredPlaylistOptions {
+  fetch?: typeof fetch;
+  /** The already-fetched page body; skips the page request. */
+  html?: string | null;
+}
+
 export interface SourceSiteAdapter {
   readonly source: MarketplaceSource;
   readonly hosts: readonly string[];
@@ -129,6 +156,11 @@ export interface SourceSiteAdapter {
     fetchImpl: typeof fetch,
     context?: ResolveArtworkSourcesContext
   ): Promise<readonly ArtworkSourceFinding[]>;
+  resolveDeclaredPlaylist?(
+    url: URL,
+    fetchImpl: typeof fetch,
+    html?: string | null
+  ): Promise<SourcePlaylist | null>;
   /**
    * skipStaticFetch declares that this site is resolved from its API rather
    * than its pages, so the generic pipeline should not fetch the page first.

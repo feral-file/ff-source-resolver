@@ -1,6 +1,12 @@
 import { cleanFindingArtist, hasHostMatch, httpUrl, sourceTokenResult } from '../../helpers';
 import { tokenLimitTarget } from '../../limits';
-import type { ArtworkSourceFinding, IndexerChain, ParsedFindInput, TokenCoords } from '../../types';
+import type {
+  ArtworkSourceFinding,
+  IndexerChain,
+  ParsedFindInput,
+  SourcePlaylist,
+  TokenCoords,
+} from '../../types';
 
 const DP1_DOCUMENT_HOSTS = ['feralfile.com'];
 
@@ -124,6 +130,67 @@ export async function resolveFeralFileDp1Data(
     items: playlist?.items ?? [],
     ...(playlist?.title ? { title: playlist.title } : {}),
   };
+}
+
+/**
+ * readFeralFileDeclaredPlaylist returns the playlist a feralfile.com page
+ * declares, as served. The channel link is deliberately not followed: an
+ * exhibition's own playlist (one item per series) is the answer for an
+ * exhibition page. See resolveDeclaredPlaylist for when this returns null and
+ * when it throws.
+ */
+export async function readFeralFileDeclaredPlaylist(
+  pageUrl: URL,
+  fetchImpl: typeof fetch,
+  htmlHint?: string | null
+): Promise<SourcePlaylist | null> {
+  let html = htmlHint;
+  let base = pageUrl;
+  if (!html) {
+    const page = await fetchImpl(pageUrl.toString(), {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+    });
+    if (page.status === 404) {
+      return null;
+    }
+    if (!page.ok) {
+      throw new Error(`Feral File page answered ${page.status}: ${pageUrl}`);
+    }
+    // Old page URLs redirect; a relative link is relative to where we landed.
+    base = new URL(page.url || pageUrl);
+    html = await page.text();
+  }
+
+  const href = extractDp1LinkHref(html, PLAYLIST_LINK_TITLE, base);
+  if (!href) {
+    return null;
+  }
+  const response = await fetchImpl(href, { headers: { Accept: 'application/json' } });
+  if (!response.ok) {
+    throw new Error(`Feral File playlist answered ${response.status}: ${href}`);
+  }
+  // The body is handed on as trusted content, so a redirect off
+  // feralfile.com is refused like an off-host link.
+  if (response.url && !resolveDp1DocumentUrl(response.url, base)) {
+    throw new Error(`Feral File playlist redirected off-site: ${response.url}`);
+  }
+  const body = await response.text();
+  const playlist = parsePlaylist(body);
+  if (!playlist) {
+    throw new Error(`Feral File playlist is not a DP-1 playlist: ${href}`);
+  }
+  return { source: 'feralfile', url: href, body, playlist };
+}
+
+function parsePlaylist(body: string): SourcePlaylist['playlist'] | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const items = (value as { items?: unknown } | null)?.items;
+  return Array.isArray(items) && items.length > 0 ? (value as SourcePlaylist['playlist']) : null;
 }
 
 /**

@@ -61,7 +61,8 @@ Raw token coordinates do not identify a marketplace adapter and therefore
 cannot be enriched automatically.
 
 It intentionally keeps secrets, API keys, playlist construction, DP-1 signing,
-and marketplace orchestration outside the package. Those belong in callers or
+and marketplace orchestration outside the package. A playlist a source already
+publishes can be read as is (see [Declared DP-1 Playlists](#declared-dp-1-playlists)). Those belong in callers or
 server wrappers.
 
 ## Supported Sources
@@ -118,6 +119,27 @@ original `resourceFileUrl`, but `includeArtworkSource` intentionally returns
 only coordinate-paired findings after token resolution and therefore cannot
 attach that URL to a Neort art ID. Supporting it requires a separate off-chain
 source-identity result shape rather than synthetic token coordinates.
+
+## Declared DP-1 Playlists
+
+Some sources publish their own DP-1 playlist for a page. `resolveDeclaredPlaylist`
+returns it without going through token coordinates, so items on other chains or
+with no token at all are kept:
+
+```ts
+const declared = await resolveDeclaredPlaylist('https://feralfile.com/series/source-1');
+if (declared) {
+  declared.body; // the document as served, signatures intact
+  declared.playlist.items;
+}
+```
+
+Today only Feral File does this. A page's `<link rel="alternate" title="DP-1
+playlist">` is read, so an exhibition answers with its own playlist (one item
+per series), not every edition. The result is `null` when there is nothing
+declared (another source, a 404, no link) and the call throws when a page or its
+document cannot be read. The document is not schema-validated and its
+signatures are not verified.
 
 ## Validation Utilities
 

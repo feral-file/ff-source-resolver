@@ -39,7 +39,9 @@ compress the sequence, but they still need focused verification and review.
 
 ## Architecture constraints
 
-- The library extracts source identity. It does not build DP-1 playlists.
+- The library extracts source identity. It does not build or sign DP-1
+  playlists. Where a source page publishes its own, the library may hand that
+  document back unmodified.
 - The library may expose interfaces for browser rendering, but callers own the
   browser implementation and infrastructure.
 - Marketplace API calls that require credentials belong outside this package.
