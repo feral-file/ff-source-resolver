@@ -38,14 +38,14 @@ const PLAYBACK_FILES: ReadonlyMap<string, string> = new Map([
 
 /** The fields of a Raster token's media that name its preview. */
 export interface RasterPreviewMedia {
-  previewHash?: string | null;
-  previewType?: string | null;
+  previewHash?: string | null | undefined;
+  previewType?: string | null | undefined;
   /**
    * Raster's kind of the original media (`image`, `svg`, `video`, ...). Leave
    * it `undefined` when it was not read; `null` or another kind rules out the
    * `svg/1` file.
    */
-  contentType?: string | null;
+  contentType?: string | null | undefined;
 }
 
 /**
