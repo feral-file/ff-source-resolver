@@ -6,11 +6,11 @@ import type {
 import { rasterSupportedChain } from '../chain';
 import type { RasterArtworkWithTokens, RasterGraphqlToken } from '../graphql';
 import { rasterEnrichmentArtwork, resolveRasterArtworkWithTokens } from '../graphql';
+import { rasterPlaybackUrl, rasterThumbnailUrl, type RasterPreviewMedia } from '../preview';
 import { parseRasterArtwork } from './artwork';
 import { parseRasterToken } from './token';
 
 const RASTER_KIT_ORIGIN = 'https://kit.raster.art';
-const RASTER_BITS_ORIGIN = 'https://bits.raster.art';
 /**
  * Filebase is this package's own choice of IPFS gateway for Raster content,
  * not a gateway Raster itself operates or returns. Every Raster IPFS
@@ -39,6 +39,7 @@ const DETAIL_FETCH_BATCH_SIZE = 50;
  * take without a second field to prefer.
  */
 interface RasterMediaMetadata {
+  content_type?: string | null;
   content_url?: string | null;
   metadata_source_url?: string | null;
   media_hash?: string | null;
@@ -142,11 +143,9 @@ async function graphqlArtworkSources(
 
   // A kit detail lookup costs one request per token, so it is the last resort:
   // it runs only for tokens the GraphQL enumeration could describe with neither
-  // an original content URL nor a usable CDN preview -- in practice `svg/1`,
-  // the one handler the CDN serves no rendition for.
+  // an original content URL nor a usable CDN preview.
   const needDetail = matches.filter(
-    ({ token }) =>
-      !graphqlContentUrl(token) && !rasterPreviewUrl(token.previewHash, token.previewType)
+    ({ token }) => !graphqlContentUrl(token) && !rasterPlaybackUrl(token)
   );
   const details = new Map<string, RasterTokenDetail | null>();
   await forEachBatch(needDetail, async ({ requested, token }) => {
@@ -166,7 +165,7 @@ async function graphqlArtworkSources(
     const detail = details.get(key) ?? null;
     const artworkSource =
       graphqlContentUrl(token) ??
-      rasterPreviewUrl(token.previewHash, token.previewType) ??
+      rasterPlaybackUrl(token) ??
       (detail ? mediaSource(detail.metadata) : null);
     if (!artworkSource) {
       continue;
@@ -180,9 +179,7 @@ async function graphqlArtworkSources(
       ...(meta.creditLine ? { creditLine: meta.creditLine } : {}),
       ...optionalUrl(
         'thumbnail',
-        rasterPreviewUrl(token.previewHash, token.previewType) ??
-          rasterPreviewUrl(detail?.metadata?.preview_hash, detail?.metadata?.preview_type) ??
-          rasterPreviewUrl(detail?.metadata?.media_hash, detail?.metadata?.media_type)
+        rasterThumbnailUrl(token) ?? metadataThumbnail(detail?.metadata)
       ),
       ...optionalMetadataUri(detail?.metadata),
       ...optionalStandard(token.tokenStandard),
@@ -296,11 +293,32 @@ function optionalUrl(
 function optionalThumbnail(
   metadata: RasterMediaMetadata | null | undefined
 ): Partial<ArtworkSourceFinding> {
-  return optionalUrl(
-    'thumbnail',
-    rasterPreviewUrl(metadata?.preview_hash, metadata?.preview_type) ??
-      rasterPreviewUrl(metadata?.media_hash, metadata?.media_type)
+  return optionalUrl('thumbnail', metadataThumbnail(metadata));
+}
+
+function metadataThumbnail(metadata: RasterMediaMetadata | null | undefined): string | null {
+  return (
+    rasterThumbnailUrl(metadataPreview(metadata)) ?? rasterThumbnailUrl(metadataMedia(metadata))
   );
+}
+
+/** The kit detail's two hash/type pairs, never mixed with each other. */
+function metadataPreview(
+  metadata: RasterMediaMetadata | null | undefined
+): RasterPreviewMedia {
+  return {
+    previewHash: metadata?.preview_hash,
+    previewType: metadata?.preview_type,
+    contentType: metadata?.content_type,
+  };
+}
+
+function metadataMedia(metadata: RasterMediaMetadata | null | undefined): RasterPreviewMedia {
+  return {
+    previewHash: metadata?.media_hash,
+    previewType: metadata?.media_type,
+    contentType: metadata?.content_type,
+  };
 }
 
 function optionalMetadataUri(
@@ -334,8 +352,7 @@ function mediaSource(metadata: RasterMediaMetadata | null | undefined): string |
     return original;
   }
   return (
-    rasterPreviewUrl(metadata?.media_hash, metadata?.media_type) ??
-    rasterPreviewUrl(metadata?.preview_hash, metadata?.preview_type)
+    rasterPlaybackUrl(metadataMedia(metadata)) ?? rasterPlaybackUrl(metadataPreview(metadata))
   );
 }
 
@@ -376,48 +393,6 @@ function browserContentUrl(value: string | null | undefined): string | null {
 function ipfsGatewayPath(pathname: string): string | null {
   const match = /^\/ipfs\/([A-Za-z0-9]+)((?:\/[^?#]*)?)$/.exec(pathname);
   return match && match[1].length >= 46 ? `${match[1]}${match[2]}` : null;
-}
-
-/**
- * rasterPreviewUrl builds a Raster CDN still for use as a thumbnail, following
- * the rendition table in Raster's media guide.
- *
- * 700px is offered by every handler that has sized renditions, and is the right
- * size on merit: this is a thumbnail, not the work. The two exceptions come
- * from the table itself -- `svg/1` publishes only the literal `original`, and
- * `gif/2` publishes only animated variants.
- *
- * A note for anyone verifying these URLs by hand: bits.raster.art answers 403
- * to a default curl User-Agent on paths its CDN has not cached, which reads
- * exactly like a missing rendition. Send a browser User-Agent when checking.
- */
-function rasterPreviewUrl(
-  previewHash: string | null | undefined,
-  previewType: string | null | undefined
-): string | null {
-  const hash = previewHash?.trim();
-  const type = previewType?.trim().toLowerCase();
-  if (!hash || !/^[A-Fa-f0-9]{8,}$/.test(hash) || !type) {
-    return null;
-  }
-
-  let file: string;
-  if (type.startsWith('svg/')) {
-    file = 'original';
-  } else if (type === 'gif/2') {
-    file = '700-anim.avif';
-  } else if (
-    type.startsWith('image/') ||
-    type.startsWith('image-pixelart/') ||
-    type.startsWith('gif/') ||
-    type.startsWith('video/')
-  ) {
-    file = '700.avif';
-  } else {
-    return null;
-  }
-
-  return `${RASTER_BITS_ORIGIN}/${hash.slice(0, 4)}/${hash}/${file}`;
 }
 
 function graphqlTokenKey(token: RasterGraphqlToken): string | null {

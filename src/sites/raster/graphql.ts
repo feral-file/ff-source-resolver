@@ -33,6 +33,7 @@ export interface RasterGraphqlToken {
   normalizedContentUrl: string | null;
   previewHash: string | null;
   previewType: string | null;
+  contentType: string | null;
 }
 
 /**
@@ -77,6 +78,7 @@ interface RasterArtworkWithTokensResponse {
             normalizedContentUrl?: string | null;
             previewHash?: string | null;
             previewType?: string | null;
+            contentType?: string | null;
           } | null;
         } | null> | null;
       } | null;
@@ -97,7 +99,7 @@ const RASTER_ARTWORK_WITH_TOKENS_QUERY =
   ' tokens(first: $first, after: $after) {' +
   ' totalCount pageInfo { hasNextPage endCursor }' +
   ' nodes { chainId contractAddress tokenId tokenStandard name' +
-  ' media { contentUrl normalizedContentUrl previewHash previewType } } } } }';
+  ' media { contentUrl normalizedContentUrl previewHash previewType contentType } } } } }';
 
 /**
  * resolveRasterArtworkWithTokens resolves an artwork slug to its metadata and
@@ -196,6 +198,7 @@ export async function resolveRasterArtworkWithTokens(
         normalizedContentUrl: row?.media?.normalizedContentUrl ?? null,
         previewHash: row?.media?.previewHash ?? null,
         previewType: row?.media?.previewType ?? null,
+        contentType: row?.media?.contentType ?? null,
       };
       tokens.push(token);
       if (countsTowardLimit(token)) {
