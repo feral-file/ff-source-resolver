@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { dp1ItemsToArtworkSourceFindings, resolveFeralFileDp1Data } from '../src/sites/feralfile/dp1';
+import { dp1ItemsToArtworkSourceFindings, dp1ItemToTokenFinding, resolveFeralFileDp1Data } from '../src/sites/feralfile/dp1';
 import { resolveDeclaredPlaylist } from '../src/resolve';
 import type { TokenCoords } from '../src/types';
 
@@ -43,7 +43,7 @@ describe('Feral File DP-1 document resolution', () => {
             source: 'https://cdn.artworks.feralfile.io/previews/one.mp4',
             provenance: {
               contract: {
-                chain: 'evm',
+                chain: 'evm', chainId: 'eip155:1',
                 address: ETH_COORDS.contract,
                 tokenId: ETH_COORDS.tokenId,
                 standard: 'erc721',
@@ -84,7 +84,7 @@ describe('Feral File DP-1 document resolution', () => {
       source: 'https://cdn.artworks.feralfile.io/previews/one.mp4',
       provenance: {
         contract: {
-          chain: 'evm',
+          chain: 'evm', chainId: 'eip155:1',
           address: ETH_COORDS.contract,
           tokenId: ETH_COORDS.tokenId,
           standard: 'erc721',
@@ -131,7 +131,7 @@ describe('Feral File DP-1 document resolution', () => {
           {
             source: 'https://stream.example/video/master.m3u8',
             provenance: {
-              contract: { chain: 'evm', address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId },
+              contract: { chain: 'evm', chainId: 'eip155:1', address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId },
             },
             inlineManifest: {
               metadata: {
@@ -177,7 +177,7 @@ describe('Feral File DP-1 document resolution', () => {
         items: [
           {
             source: 'https://cdn.example/no-artist.mp4',
-            provenance: { contract: { chain: 'evm', address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId } },
+            provenance: { contract: { chain: 'evm', chainId: 'eip155:1', address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId } },
             inlineManifest: { metadata: { title: 'Untitled' } },
           },
         ],
@@ -207,7 +207,7 @@ describe('Feral File DP-1 document resolution', () => {
         items: [
           {
             source: 'https://cdn.example/a.mp4',
-            provenance: { contract: { chain: 'evm', address: ETH_COORDS.contract, tokenId: '1' } },
+            provenance: { contract: { chain: 'evm', chainId: 'eip155:1', address: ETH_COORDS.contract, tokenId: '1' } },
           },
         ],
       }),
@@ -215,7 +215,7 @@ describe('Feral File DP-1 document resolution', () => {
         items: [
           {
             source: 'https://cdn.example/b.mp4',
-            provenance: { contract: { chain: 'tezos', address: TEZOS_COORDS.contract, tokenId: '2' } },
+            provenance: { contract: { chain: 'tezos', chainId: 'tezos:NetXdQprcVkpaWU', address: TEZOS_COORDS.contract, tokenId: '2' } },
           },
         ],
       }),
@@ -241,7 +241,7 @@ describe('Feral File DP-1 document resolution', () => {
           },
           {
             source: 'https://cdn.example/current.mp4',
-            provenance: { contract: { chain: 'evm', address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId } },
+            provenance: { contract: { chain: 'evm', chainId: 'eip155:1', address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId } },
           },
         ],
       }),
@@ -259,6 +259,23 @@ describe('Feral File DP-1 document resolution', () => {
     ]);
   });
 
+  test('takes the network from chainId and never assumes a mainnet for a contract that states none', async () => {
+    const eth = { address: ETH_COORDS.contract, tokenId: ETH_COORDS.tokenId };
+    const tez = { address: TEZOS_COORDS.contract, tokenId: TEZOS_COORDS.tokenId };
+    const items = [
+      { chain: 'evm', ...eth },
+      { chain: 'evm', chainId: 'eip155:8453', ...eth },
+      { chain: 'evm', chainId: 'tezos:NetXdQprcVkpaWU', ...eth },
+      { chain: 'tezos', ...tez },
+      { chain: 'tezos', chainId: 'tezos:NetXnHfVqm9iesp', ...tez },
+    ].map((contract) => ({ source: 'https://cdn.example/a', provenance: { contract } }));
+
+    for (const item of items) {
+      assert.equal(dp1ItemToTokenFinding(item), null, JSON.stringify(item.provenance.contract));
+    }
+    assert.deepEqual(dp1ItemsToArtworkSourceFindings(items, [ETH_COORDS, TEZOS_COORDS]), []);
+  });
+
   test('does not pair differently cased Tezos contracts', async () => {
     const fetchImpl = trackingFetch([], {
       'https://feralfile.com/series/video-series/playlist.json': JSON.stringify({
@@ -266,7 +283,7 @@ describe('Feral File DP-1 document resolution', () => {
           {
             source: 'https://cdn.example/wrong.mp4',
             provenance: {
-              contract: { chain: 'tezos', address: TEZOS_COORDS.contract.toLowerCase(), tokenId: TEZOS_COORDS.tokenId },
+              contract: { chain: 'tezos', chainId: 'tezos:NetXdQprcVkpaWU', address: TEZOS_COORDS.contract.toLowerCase(), tokenId: TEZOS_COORDS.tokenId },
             },
           },
         ],
@@ -345,7 +362,7 @@ describe('Feral File DP-1 document resolution', () => {
         items: [
           {
             source: 'https://cdn.example/b.mp4',
-            provenance: { contract: { chain: 'tezos', address: TEZOS_COORDS.contract, tokenId: '2' } },
+            provenance: { contract: { chain: 'tezos', chainId: 'tezos:NetXdQprcVkpaWU', address: TEZOS_COORDS.contract, tokenId: '2' } },
           },
         ],
       }),

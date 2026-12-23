@@ -97,7 +97,10 @@ data:
   as a `<link rel="alternate" title="DP-1 playlist">` (and, for an exhibition
   that bundles multiple series, a second `title="DP-1 channel">` link to the
   document that bundles each series' own playlist). No Feral File API is
-  called and no URL path shape is parsed to decide what a page is.
+  called and no URL path shape is parsed to decide what a page is. An item
+  yields token coordinates only when its `provenance.contract.chainId` names
+  Ethereum mainnet (`eip155:1`) or Tezos mainnet (`tezos:NetXdQprcVkpaWU`);
+  one on another network, or stating none, is omitted.
 - OpenSea collection pages through embedded item JSON or rendered item cards;
   the documented full collection API requires an API key, so it stays outside
   this keyless package.

@@ -31,6 +31,8 @@ function ipfsToHttp(value: string | null | undefined): string | null {
 
 interface Dp1Contract {
   chain?: string;
+  /** CAIP-2 id of the network `address` is on; `chain` names only the family. */
+  chainId?: string;
   address?: string;
   tokenId?: string | number;
   standard?: string;
@@ -228,24 +230,25 @@ function countResolvableTokens(items: readonly FeralFileDp1Item[]): number {
 
 /**
  * dp1ItemToTokenFinding maps one DP-1 PlaylistItem's on-chain provenance to
- * token coordinates. DP-1's chain vocabulary is `evm`/`tezos`/`bitmark`/
- * `other`, not this package's `ethereum`/`tezos`; an item on any chain this
- * package does not support (bitmark, for pre-current-chain Feral File
- * editions, or anything else) is simply omitted, never an error for the rest
- * of the page.
+ * token coordinates. This package's `ethereum` and `tezos` mean those two
+ * mainnets, so a contract resolves only when its `chainId` says it is on one
+ * (DP-1 §6, "Network"): `chain` alone names a family, and a consumer must not
+ * record a mainnet as the network of a contract that states none. Anything
+ * else (no `chainId`, another EVM network, a Tezos test network, bitmark) is
+ * simply omitted, never an error for the rest of the page.
  */
 export function dp1ItemToTokenFinding(item: FeralFileDp1Item): ParsedFindInput | null {
   const contract = item.provenance?.contract;
-  const chain = mapDp1Chain(contract?.chain);
+  const chain = dp1ContractChain(contract);
   if (!chain || !contract?.address || contract.tokenId == null) {
     return null;
   }
   return sourceTokenResult('feralfile', chain, contract.address, String(contract.tokenId));
 }
 
-function mapDp1Chain(chain: string | undefined): IndexerChain | null {
-  if (chain === 'evm') return 'ethereum';
-  if (chain === 'tezos') return 'tezos';
+function dp1ContractChain(contract: Dp1Contract | undefined): IndexerChain | null {
+  if (contract?.chain === 'evm' && contract.chainId === 'eip155:1') return 'ethereum';
+  if (contract?.chain === 'tezos' && contract.chainId === 'tezos:NetXdQprcVkpaWU') return 'tezos';
   return null;
 }
 
