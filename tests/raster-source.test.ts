@@ -209,6 +209,7 @@ describe('Raster artwork source enrichment (GraphQL first)', () => {
             contentUrl: 'https://example.com/original-96.svg',
             previewHash: '0123456789abcdef',
             previewType: 'svg/1',
+            contentType: 'svg',
           }),
         ],
       }),
@@ -276,6 +277,30 @@ describe('Raster artwork source enrichment (GraphQL first)', () => {
       requests.filter((value) => value.includes('/token/')),
       []
     );
+  });
+
+  test('plays a gif/2 animation but shows its still as the thumbnail', async () => {
+    const coords = [ethereumCoords('96')];
+    const fetchImpl = graphqlAwareFetch([], {
+      graphql: graphqlArtwork({
+        tokens: [
+          graphqlToken('96', {
+            contentUrl: '',
+            previewHash: 'fedcba9876543210',
+            previewType: 'gif/2',
+            contentType: 'gif',
+          }),
+        ],
+      }),
+    });
+
+    const findings = await resolveRasterArtworkSources(new URL(ARTWORK_URL), coords, fetchImpl);
+
+    assert.equal(
+      findings[0]?.artworkSource,
+      'https://bits.raster.art/fedc/fedcba9876543210/700-anim.avif'
+    );
+    assert.equal(findings[0]?.thumbnail, 'https://bits.raster.art/fedc/fedcba9876543210/700.avif');
   });
 
   test('prefers the GraphQL normalized ipfs:// reference over a dead contentUrl gateway host', async () => {
@@ -684,6 +709,7 @@ interface GraphqlTokenNode {
     normalizedContentUrl: string | null;
     previewHash: string | null;
     previewType: string | null;
+    contentType: string | null;
   };
 }
 
@@ -695,6 +721,7 @@ function graphqlToken(
     normalizedContentUrl: string | null;
     previewHash: string | null;
     previewType: string | null;
+    contentType: string | null;
   }> = {}
 ): GraphqlTokenNode {
   return {
@@ -708,6 +735,7 @@ function graphqlToken(
       normalizedContentUrl: overrides.normalizedContentUrl ?? null,
       previewHash: overrides.previewHash ?? null,
       previewType: overrides.previewType ?? null,
+      contentType: overrides.contentType ?? null,
     },
   };
 }

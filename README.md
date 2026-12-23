@@ -123,6 +123,14 @@ only coordinate-paired findings after token resolution and therefore cannot
 attach that URL to a Neort art ID. Supporting it requires a separate off-chain
 source-identity result shape rather than synthetic token coordinates.
 
+## Raster Thumbnails
+
+`rasterThumbnailUrl({ previewHash, previewType, contentType })` returns the
+still on `bits.raster.art` for a Raster token's media, or `null`. It follows the
+preview profiles Raster publishes and guesses no file name for any other, so
+`svg/1` needs a `contentType` of `svg` (or one that was never read, left
+`undefined`). `gif/2` gets the still `700.avif`, which Raster does not list.
+
 ## Declared DP-1 Playlists
 
 Some sources publish their own DP-1 playlist for a page. `resolveDeclaredPlaylist`

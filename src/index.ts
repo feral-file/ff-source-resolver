@@ -5,6 +5,8 @@ export {
   resolveTokenInfo,
   resolveTokenInfos,
 } from './resolve';
+export { rasterThumbnailUrl } from './sites/raster/preview';
+export type { RasterPreviewMedia } from './sites/raster/preview';
 export {
   isValidChain,
   isValidContractAddress,
