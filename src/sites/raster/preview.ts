@@ -30,12 +30,6 @@ const THUMBNAIL_FILES: ReadonlyMap<string, string> = new Map([
   ['svg/1', 'original'],
 ]);
 
-/** The same files, except that a `gif/2` work keeps moving when it is played. */
-const PLAYBACK_FILES: ReadonlyMap<string, string> = new Map([
-  ...THUMBNAIL_FILES,
-  ['gif/2', '700-anim.avif'],
-]);
-
 /** The fields of a Raster token's media that name its preview. */
 export interface RasterPreviewMedia {
   previewHash?: string | null | undefined;
@@ -61,28 +55,13 @@ export interface RasterPreviewMedia {
  * exactly like a missing rendition. Send a browser User-Agent when checking.
  */
 export function rasterThumbnailUrl(media: RasterPreviewMedia): string | null {
-  return previewUrl(media, THUMBNAIL_FILES);
-}
-
-/**
- * rasterPlaybackUrl is the rendition to play when a token has no content URL:
- * the thumbnail's rules, with the animation for `gif/2`.
- */
-export function rasterPlaybackUrl(media: RasterPreviewMedia): string | null {
-  return previewUrl(media, PLAYBACK_FILES);
-}
-
-function previewUrl(
-  media: RasterPreviewMedia,
-  files: ReadonlyMap<string, string>
-): string | null {
-  const hash = media.previewHash?.trim();
-  if (!hash || !/^[A-Fa-f0-9]{8,}$/.test(hash)) {
+  const hash = previewHash(media);
+  if (!hash) {
     return null;
   }
   const type = media.previewType?.trim().toLowerCase() ?? '';
   const [, family, major, variant = ''] = PREVIEW_TYPE.exec(type) ?? [];
-  const file = files.get(`${family ?? ''}/${String(Number(major))}${variant}`);
+  const file = THUMBNAIL_FILES.get(`${family ?? ''}/${String(Number(major))}${variant}`);
   if (file === undefined) {
     return null;
   }
@@ -93,5 +72,46 @@ function previewUrl(
   ) {
     return null;
   }
+  return bitsUrl(hash, file);
+}
+
+/**
+ * rasterPlaybackUrl is the rendition to play when a token has no content URL.
+ * It is deliberately looser than the thumbnail rule: it takes a file by the
+ * profile's family, listed by Raster or not, ignores `contentType`, and plays
+ * a `gif/2` animation. A missing playable source drops the work, where a
+ * missing thumbnail only drops a picture.
+ */
+export function rasterPlaybackUrl(media: RasterPreviewMedia): string | null {
+  const hash = previewHash(media);
+  const type = media.previewType?.trim().toLowerCase();
+  if (!hash || !type) {
+    return null;
+  }
+
+  let file: string;
+  if (type.startsWith('svg/')) {
+    file = 'original';
+  } else if (type === 'gif/2') {
+    file = '700-anim.avif';
+  } else if (
+    type.startsWith('image/') ||
+    type.startsWith('image-pixelart/') ||
+    type.startsWith('gif/') ||
+    type.startsWith('video/')
+  ) {
+    file = '700.avif';
+  } else {
+    return null;
+  }
+  return bitsUrl(hash, file);
+}
+
+function previewHash(media: RasterPreviewMedia): string | null {
+  const hash = media.previewHash?.trim();
+  return hash && /^[A-Fa-f0-9]{8,}$/.test(hash) ? hash : null;
+}
+
+function bitsUrl(hash: string, file: string): string {
   return `${RASTER_BITS_ORIGIN}/${hash.slice(0, 4)}/${hash}/${file}`;
 }

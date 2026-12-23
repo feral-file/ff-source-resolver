@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { rasterThumbnailUrl, type RasterPreviewMedia } from '../src';
+import { rasterPlaybackUrl } from '../src/sites/raster/preview';
 
 const HASH = 'c088dc9a5e';
 const BASE = `https://bits.raster.art/c088/${HASH}/`;
@@ -38,4 +39,25 @@ describe('rasterThumbnailUrl', () => {
       assert.equal(rasterThumbnailUrl({ previewHash, previewType: 'image/2' }), null);
     }
   });
+});
+
+describe('rasterPlaybackUrl', () => {
+  const cases: Array<[string, RasterPreviewMedia, string | null]> = [
+    ['animates a gif/2', { previewType: 'gif/2' }, '700-anim.avif'],
+    ['takes an unlisted major', { previewType: 'gif/6' }, '700.avif'],
+    ['takes a listed family without its variant', { previewType: 'gif/4' }, '700.avif'],
+    ['takes an svg/1 of another kind', { previewType: 'svg/1', contentType: 'image' }, 'original'],
+    ['takes an unlisted svg', { previewType: 'svg/2', contentType: null }, 'original'],
+    ['has nothing for noop/1', { previewType: 'noop/1' }, null],
+    ['has nothing for an unknown family', { previewType: 'hologram/1' }, null],
+    ['has nothing without a type', { previewType: null }, null],
+  ];
+  for (const [name, media, file] of cases) {
+    test(name, () => {
+      assert.equal(
+        rasterPlaybackUrl({ previewHash: HASH, ...media }),
+        file === null ? null : `${BASE}${file}`
+      );
+    });
+  }
 });
