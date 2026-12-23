@@ -2845,7 +2845,15 @@ function feralFileDp1Item(
 ): Record<string, unknown> {
   return {
     source: `https://cdn.example/${tokenId}.mp4`,
-    provenance: { contract: { chain, address, tokenId } },
+    provenance: {
+      contract: {
+        chain,
+        ...(chain === 'evm' ? { chainId: 'eip155:1' } : {}),
+        ...(chain === 'tezos' ? { chainId: 'tezos:NetXdQprcVkpaWU' } : {}),
+        address,
+        tokenId,
+      },
+    },
   };
 }
 
