@@ -46,6 +46,7 @@ compress the sequence, but they still need focused verification and review.
   browser implementation and infrastructure.
 - Marketplace API calls that require credentials belong outside this package.
 - The package may expose parse markers for caller-owned resolution paths.
+- Keep `ff-cli` compatibility in mind because this package was extracted from that repo.
 
 ## Testing expectations
 
@@ -83,20 +84,17 @@ A task is complete only when:
 
 1. The requested change is implemented.
 2. Relevant tests were added or updated, or an explicit reason is given.
-3. Verification passes.
+3. Verification passes (`npm run verify`).
 4. Docs are updated when behavior or usage changes.
-5. Fresh-context review returns `Verdict: accept`.
-6. The branch is merge-ready without hidden follow-up work.
+5. The branch is merge-ready without hidden follow-up work.
 
-## Review loop
+## Repo-specific review checks
 
-After implementation, run a review loop before merge or release preparation.
+Verify these boundaries on every change:
 
-1. Create a compact handoff with goal, scope, files changed, key decisions,
-   checks run, and known limitations.
-2. Run a fresh-context review using `prompts/code-review.md`.
-3. If review returns `Verdict: revise`, address findings and review again.
-4. Proceed only after `Verdict: accept`.
+1. No broken parsing behavior, crashes, or incorrect resolver semantics.
+2. No regressions in supported marketplace adapters or fallback order (URL parse -> static DOM lookup -> optional headless renderer).
+3. No accidental secrets, credential requirements, or server-only dependencies.
 
 ## Commit and PR conventions
 
