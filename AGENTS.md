@@ -75,8 +75,9 @@ Headless-browser URL fixtures are checked by:
 npm run test:headless
 ```
 
-GitHub Actions run verification, live fixture checks, and Playwright headless
-fixture checks on pull requests, scheduled runs, and manual dispatch.
+GitHub Actions run verification on pushes and pull requests, and run live
+fixture checks and Playwright headless fixture checks on scheduled runs and
+manual dispatch.
 
 ## Definition of done
 
