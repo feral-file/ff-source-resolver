@@ -208,8 +208,9 @@ npm run test:headless
 
 The headless suite hooks Playwright into the `HeadlessPageRenderer` interface
 and verifies pages whose token links appear only after client-side rendering.
-CI runs both live suites on pull requests, scheduled runs, and manual dispatch
-so supported-site URL changes are caught early.
+CI runs both live suites nightly on schedule and on manual dispatch (not on
+pull requests, so external marketplace rate limits or blocks do not block
+unrelated PRs), while `Verify` runs on every push and pull request.
 
 ## Releasing
 
