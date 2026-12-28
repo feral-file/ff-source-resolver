@@ -42,7 +42,93 @@ describe('Raster token URL source enrichment', () => {
         metadataUri: 'https://kit.raster.art/meta/95.json',
       },
     ]);
-    assert.deepEqual(requests, [`https://kit.raster.art/token/ethereum/${CONTRACT}/95`]);
+    assert.deepEqual(requests, [
+      GRAPHQL_URL,
+      `https://kit.raster.art/token/ethereum/${CONTRACT}/95`,
+    ]);
+  });
+
+  test('honors GraphQL displayPreference PREVIEW on direct token links over kit content_url', async () => {
+    const coords = ethereumCoords('95');
+    const requests: string[] = [];
+    const fetchImpl = graphqlAwareFetch(requests, {
+      graphql: {
+        data: {
+          tokenByRef: graphqlToken('95', {
+            name: 'Static Work #95',
+            contentUrl: 'https://generator.example.com/1/95',
+            contentType: 'webapp',
+            previewHash: 'c4674caded2e8341',
+            previewType: 'image/2.1',
+            displayPreference: 'PREVIEW',
+            dimensions: { width: 2400, height: 2400 },
+          }),
+        },
+      },
+      rest: {
+        [`https://kit.raster.art/token/ethereum/${CONTRACT}/95`]: {
+          title: 'Static Work #95',
+          description: 'Rendered as a full-resolution preview.',
+          metadata: {
+            content_url: 'https://generator.example.com/1/95',
+            content_type: 'webapp',
+            media_hash: 'c4674caded2e8341',
+            media_type: 'image/2.1',
+          },
+        },
+      },
+    });
+
+    const findings = await resolveRasterArtworkSources(
+      new URL(`https://www.raster.art/token/ethereum/${CONTRACT}/95`),
+      [coords],
+      fetchImpl
+    );
+
+    assert.deepEqual(findings, [
+      {
+        coords,
+        artworkSource: 'https://bits.raster.art/c467/c4674caded2e8341/2400.avif',
+        title: 'Static Work #95',
+        description: 'Rendered as a full-resolution preview.',
+        thumbnail: 'https://bits.raster.art/c467/c4674caded2e8341/700.avif',
+        standard: 'erc721',
+      },
+    ]);
+  });
+
+  test('falls back to kit content_url on direct token links when GraphQL displayPreference is CONTENT and contentUrl is empty', async () => {
+    const coords = ethereumCoords('95');
+    const fetchImpl = graphqlAwareFetch([], {
+      graphql: {
+        data: {
+          tokenByRef: graphqlToken('95', {
+            contentUrl: '',
+            contentType: 'webapp',
+            previewHash: 'c4674caded2e8341',
+            previewType: 'image/2.1',
+            displayPreference: 'CONTENT',
+          }),
+        },
+      },
+      rest: {
+        [`https://kit.raster.art/token/ethereum/${CONTRACT}/95`]: {
+          title: 'Interactive Work #95',
+          metadata: {
+            content_url: 'https://generator.example.com/1/95',
+            content_type: 'webapp',
+          },
+        },
+      },
+    });
+
+    const findings = await resolveRasterArtworkSources(
+      new URL(`https://www.raster.art/token/ethereum/${CONTRACT}/95`),
+      [coords],
+      fetchImpl
+    );
+
+    assert.equal(findings[0]?.artworkSource, 'https://generator.example.com/1/95');
   });
 
   test('converts an original IPFS URI to a browser-loadable gateway URL', async () => {
@@ -301,6 +387,77 @@ describe('Raster artwork source enrichment (GraphQL first)', () => {
       'https://bits.raster.art/fedc/fedcba9876543210/700-anim.avif'
     );
     assert.equal(findings[0]?.thumbnail, 'https://bits.raster.art/fedc/fedcba9876543210/700.avif');
+  });
+
+  test('honors displayPreference PREVIEW with full-resolution preview over contentUrl', async () => {
+    const coords = [ethereumCoords('95'), ethereumCoords('96')];
+    const requests: string[] = [];
+    let graphqlQuery = '';
+    const baseFetch = graphqlAwareFetch(requests, {
+      graphql: graphqlArtwork({
+        tokens: [
+          graphqlToken('95', {
+            contentUrl: 'https://generator.example.com/1/95',
+            contentType: 'webapp',
+            previewHash: 'c4674caded2e8341',
+            previewType: 'image/2.1',
+            displayPreference: 'PREVIEW',
+            dimensions: { width: 2400, height: 2400 },
+          }),
+          graphqlToken('96', {
+            contentUrl: 'https://generator.example.com/1/96',
+            contentType: 'webapp',
+            previewHash: 'b792e86a1de84925',
+            previewType: 'image/2.1',
+            displayPreference: 'CONTENT',
+            dimensions: { width: 1350, height: 2400 },
+          }),
+        ],
+      }),
+    });
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (input.toString() === GRAPHQL_URL && typeof init?.body === 'string') {
+        graphqlQuery = (JSON.parse(init.body) as { query?: string }).query ?? '';
+      }
+      return baseFetch(input, init);
+    }) as typeof fetch;
+
+    const findings = await resolveRasterArtworkSources(new URL(ARTWORK_URL), coords, fetchImpl);
+
+    assert.match(graphqlQuery, /\bdisplayPreference\b/);
+    assert.match(graphqlQuery, /\bdimensions\s*\{\s*width\s+height\s*\}/);
+    assert.equal(
+      (graphqlQuery.match(/\{/g) ?? []).length,
+      (graphqlQuery.match(/\}/g) ?? []).length
+    );
+    assert.equal(
+      findings[0]?.artworkSource,
+      'https://bits.raster.art/c467/c4674caded2e8341/2400.avif'
+    );
+    assert.equal(findings[0]?.thumbnail, 'https://bits.raster.art/c467/c4674caded2e8341/700.avif');
+    assert.equal(findings[1]?.artworkSource, 'https://generator.example.com/1/96');
+    assert.deepEqual(requests, [GRAPHQL_URL]);
+  });
+
+  test('falls back to contentUrl when displayPreference is PREVIEW but profile is unlisted', async () => {
+    const coords = [ethereumCoords('95')];
+    const fetchImpl = graphqlAwareFetch([], {
+      graphql: graphqlArtwork({
+        tokens: [
+          graphqlToken('95', {
+            contentUrl: 'https://generator.example.com/1/95',
+            contentType: 'webapp',
+            previewHash: 'c4674caded2e8341',
+            previewType: 'noop/1',
+            displayPreference: 'PREVIEW',
+          }),
+        ],
+      }),
+    });
+
+    const findings = await resolveRasterArtworkSources(new URL(ARTWORK_URL), coords, fetchImpl);
+
+    assert.equal(findings[0]?.artworkSource, 'https://generator.example.com/1/95');
   });
 
   test('prefers the GraphQL normalized ipfs:// reference over a dead contentUrl gateway host', async () => {
@@ -710,6 +867,8 @@ interface GraphqlTokenNode {
     previewHash: string | null;
     previewType: string | null;
     contentType: string | null;
+    displayPreference: string | null;
+    dimensions: { width: number | null; height: number | null } | null;
   };
 }
 
@@ -722,6 +881,8 @@ function graphqlToken(
     previewHash: string | null;
     previewType: string | null;
     contentType: string | null;
+    displayPreference: string | null;
+    dimensions: { width: number | null; height: number | null } | null;
   }> = {}
 ): GraphqlTokenNode {
   return {
@@ -736,6 +897,8 @@ function graphqlToken(
       previewHash: overrides.previewHash ?? null,
       previewType: overrides.previewType ?? null,
       contentType: overrides.contentType ?? null,
+      displayPreference: overrides.displayPreference ?? null,
+      dimensions: overrides.dimensions ?? null,
     },
   };
 }

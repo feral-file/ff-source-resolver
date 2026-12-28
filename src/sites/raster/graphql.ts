@@ -1,7 +1,12 @@
 import { cleanFindingArtist } from '../../helpers';
-import type { FindingArtist } from '../../types';
+import type { FindingArtist, TokenCoords } from '../../types';
+import type { RasterPreviewDimensions } from './preview';
 
 const RASTER_GRAPHQL_ENDPOINT = 'https://api.raster.art/graphql';
+const RASTER_CHAIN_IDS: Readonly<Record<TokenCoords['chain'], string>> = {
+  ethereum: 'eip155:1',
+  tezos: 'tezos:NetXdQprcVkpaWU',
+};
 /**
  * Raster caps the tokens connection at 250 rows and silently truncates a
  * larger `first` rather than erroring, so 250 is both the maximum and the
@@ -34,6 +39,8 @@ export interface RasterGraphqlToken {
   previewHash: string | null;
   previewType: string | null;
   contentType: string | null;
+  displayPreference: string | null;
+  dimensions: RasterPreviewDimensions | null;
 }
 
 /**
@@ -48,6 +55,33 @@ export interface RasterArtworkWithTokens {
   platformName?: string;
   tokens: readonly RasterGraphqlToken[];
   hasMore: boolean;
+}
+
+interface RasterGraphqlTokenRow {
+  chainId?: string | null;
+  contractAddress?: string | null;
+  tokenId?: string | number | null;
+  tokenStandard?: string | null;
+  name?: string | null;
+  media?: {
+    contentUrl?: string | null;
+    normalizedContentUrl?: string | null;
+    previewHash?: string | null;
+    previewType?: string | null;
+    contentType?: string | null;
+    displayPreference?: string | null;
+    dimensions?: {
+      width?: number | null;
+      height?: number | null;
+    } | null;
+  } | null;
+}
+
+interface RasterTokenByRefResponse {
+  errors?: unknown[];
+  data?: {
+    tokenByRef?: RasterGraphqlTokenRow | null;
+  };
 }
 
 interface RasterArtworkWithTokensResponse {
@@ -67,20 +101,7 @@ interface RasterArtworkWithTokensResponse {
       tokens?: {
         totalCount?: number;
         pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
-        nodes?: Array<{
-          chainId?: string | null;
-          contractAddress?: string | null;
-          tokenId?: string | number | null;
-          tokenStandard?: string | null;
-          name?: string | null;
-          media?: {
-            contentUrl?: string | null;
-            normalizedContentUrl?: string | null;
-            previewHash?: string | null;
-            previewType?: string | null;
-            contentType?: string | null;
-          } | null;
-        } | null> | null;
+        nodes?: Array<RasterGraphqlTokenRow | null> | null;
       } | null;
     } | null;
   };
@@ -92,14 +113,48 @@ type RasterArtworkWithTokensNode = NonNullable<
 type RasterTokenConnection = NonNullable<RasterArtworkWithTokensNode['tokens']>;
 type RasterPageInfo = NonNullable<RasterTokenConnection['pageInfo']>;
 
+const RASTER_TOKEN_FIELDS =
+  'chainId contractAddress tokenId tokenStandard name ' +
+  'media { contentUrl normalizedContentUrl previewHash previewType contentType displayPreference dimensions { width height } }';
+
+const RASTER_TOKEN_BY_REF_QUERY =
+  `query TokenByRef($ref: TokenRefInput!) { tokenByRef(ref: $ref) { ${RASTER_TOKEN_FIELDS} } }`;
+
 const RASTER_ARTWORK_WITH_TOKENS_QUERY =
   'query ArtworkWithTokens($slug: String!, $first: Int!, $after: String) {' +
   ' artworkBySlug(slug: $slug) {' +
   ' id title description artists { name slug bio addresses } platform { name }' +
   ' tokens(first: $first, after: $after) {' +
   ' totalCount pageInfo { hasNextPage endCursor }' +
-  ' nodes { chainId contractAddress tokenId tokenStandard name' +
-  ' media { contentUrl normalizedContentUrl previewHash previewType contentType } } } } }';
+  ` nodes { ${RASTER_TOKEN_FIELDS} } } } }`;
+
+/**
+ * resolveRasterTokenByRef reads one token's GraphQL record (including
+ * `media.displayPreference` and `dimensions`) by on-chain coordinates. Returns
+ * null when GraphQL is unavailable or does not cover the token so direct token
+ * URLs can fall back to the keyless kit detail endpoint.
+ */
+export async function resolveRasterTokenByRef(
+  coords: TokenCoords,
+  fetchImpl: typeof fetch
+): Promise<RasterGraphqlToken | null> {
+  const body = await postRasterGraphql<RasterTokenByRefResponse>(
+    fetchImpl,
+    RASTER_TOKEN_BY_REF_QUERY,
+    {
+      ref: {
+        chainId: RASTER_CHAIN_IDS[coords.chain],
+        contractAddress: coords.contract,
+        tokenId: coords.tokenId,
+      },
+    }
+  );
+  if (Array.isArray(body?.errors) && body.errors.length > 0) {
+    return null;
+  }
+  const row = body?.data?.tokenByRef;
+  return row ? graphqlTokenFromRow(row) : null;
+}
 
 /**
  * resolveRasterArtworkWithTokens resolves an artwork slug to its metadata and
@@ -188,18 +243,7 @@ export async function resolveRasterArtworkWithTokens(
     // empty string rather than passing through String(), which would fabricate
     // the literal "null" and read as a real id downstream.
     for (const row of connection.nodes) {
-      const token: RasterGraphqlToken = {
-        chainId: row?.chainId ?? null,
-        contractAddress: row?.contractAddress ?? null,
-        tokenId: row?.tokenId == null ? '' : String(row.tokenId),
-        tokenStandard: row?.tokenStandard ?? null,
-        name: row?.name ?? null,
-        contentUrl: row?.media?.contentUrl ?? null,
-        normalizedContentUrl: row?.media?.normalizedContentUrl ?? null,
-        previewHash: row?.media?.previewHash ?? null,
-        previewType: row?.media?.previewType ?? null,
-        contentType: row?.media?.contentType ?? null,
-      };
+      const token = graphqlTokenFromRow(row);
       tokens.push(token);
       if (countsTowardLimit(token)) {
         usable += 1;
@@ -278,6 +322,45 @@ export function rasterEnrichmentArtwork(context: unknown): RasterArtworkWithToke
  * absent. The response is treated as untrusted even where Raster's schema
  * says non-null -- see `cleanFindingArtist` for the rules.
  */
+function graphqlTokenFromRow(row: RasterGraphqlTokenRow | null | undefined): RasterGraphqlToken {
+  return {
+    chainId: row?.chainId ?? null,
+    contractAddress: row?.contractAddress ?? null,
+    tokenId: row?.tokenId == null ? '' : String(row.tokenId),
+    tokenStandard: row?.tokenStandard ?? null,
+    name: row?.name ?? null,
+    contentUrl: row?.media?.contentUrl ?? null,
+    normalizedContentUrl: row?.media?.normalizedContentUrl ?? null,
+    previewHash: row?.media?.previewHash ?? null,
+    previewType: row?.media?.previewType ?? null,
+    contentType: row?.media?.contentType ?? null,
+    displayPreference: row?.media?.displayPreference ?? null,
+    dimensions: graphqlDimensions(row?.media?.dimensions),
+  };
+}
+
+function graphqlDimensions(
+  dimensions: { width?: number | null; height?: number | null } | null | undefined
+): RasterPreviewDimensions | null {
+  const width =
+    typeof dimensions?.width === 'number' && Number.isFinite(dimensions.width) && dimensions.width > 0
+      ? dimensions.width
+      : null;
+  const height =
+    typeof dimensions?.height === 'number' &&
+    Number.isFinite(dimensions.height) &&
+    dimensions.height > 0
+      ? dimensions.height
+      : null;
+  if (width === null && height === null) {
+    return null;
+  }
+  return {
+    ...(width !== null ? { width } : {}),
+    ...(height !== null ? { height } : {}),
+  };
+}
+
 function graphqlArtist(artist: {
   name?: string | null;
   slug?: string | null;
