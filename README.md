@@ -123,13 +123,22 @@ only coordinate-paired findings after token resolution and therefore cannot
 attach that URL to a Neort art ID. Supporting it requires a separate off-chain
 source-identity result shape rather than synthetic token coordinates.
 
-## Raster Thumbnails
+## Raster Previews
 
 `rasterThumbnailUrl({ previewHash, previewType, contentType })` returns the
 still on `bits.raster.art` for a Raster token's media, or `null`. It follows the
 preview profiles Raster publishes and guesses no file name for any other, so
 `svg/1` needs a `contentType` of `svg` (or one that was never read, left
 `undefined`). `gif/2` gets the still `700.avif`, which Raster does not list.
+
+`rasterDisplayPreviewUrl({ previewHash, previewType, contentType, dimensions })`
+returns the full-resolution rendition on `bits.raster.art` to display when
+Raster's `Media.displayPreference` is `PREVIEW`, or `null` for unlisted
+profiles and `noop/1`. For width-tiered image profiles (`image/1`, `image/2*`,
+`image-pixelart/1*`), it selects the smallest listed rendition covering
+`dimensions` (defaulting to a 3600px target when dimensions are omitted, and
+keeping `image-pixelart/1*` at or above 2400px). `svg/1` follows the same
+`contentType` guard as `rasterThumbnailUrl`.
 
 ## Declared DP-1 Playlists
 

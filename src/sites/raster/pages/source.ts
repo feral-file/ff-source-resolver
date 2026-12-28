@@ -6,7 +6,12 @@ import type {
 import { rasterSupportedChain } from '../chain';
 import type { RasterArtworkWithTokens, RasterGraphqlToken } from '../graphql';
 import { rasterEnrichmentArtwork, resolveRasterArtworkWithTokens } from '../graphql';
-import { rasterPlaybackUrl, rasterThumbnailUrl, type RasterPreviewMedia } from '../preview';
+import {
+  rasterDisplayPreviewUrl,
+  rasterPlaybackUrl,
+  rasterThumbnailUrl,
+  type RasterPreviewMedia,
+} from '../preview';
 import { parseRasterArtwork } from './artwork';
 import { parseRasterToken } from './token';
 
@@ -143,9 +148,9 @@ async function graphqlArtworkSources(
 
   // A kit detail lookup costs one request per token, so it is the last resort:
   // it runs only for tokens the GraphQL enumeration could describe with neither
-  // an original content URL nor a usable CDN preview.
+  // an original content URL (or preferred display preview) nor a usable CDN preview.
   const needDetail = matches.filter(
-    ({ token }) => !graphqlContentUrl(token) && !rasterPlaybackUrl(token)
+    ({ token }) => !graphqlDisplaySource(token) && !rasterPlaybackUrl(token)
   );
   const details = new Map<string, RasterTokenDetail | null>();
   await forEachBatch(needDetail, async ({ requested, token }) => {
@@ -164,7 +169,7 @@ async function graphqlArtworkSources(
     const key = coordsKey(requested);
     const detail = details.get(key) ?? null;
     const artworkSource =
-      graphqlContentUrl(token) ??
+      graphqlDisplaySource(token) ??
       rasterPlaybackUrl(token) ??
       (detail ? mediaSource(detail.metadata) : null);
     if (!artworkSource) {
@@ -332,6 +337,23 @@ function optionalStandard(tokenStandard: string | null): Partial<ArtworkSourceFi
   return standard === 'erc721' || standard === 'erc1155' || standard === 'fa2'
     ? { standard }
     : {};
+}
+
+/**
+ * graphqlDisplaySource honors Raster's `Media.displayPreference` when it asks
+ * for `PREVIEW` (e.g. static generative works whose live renderer is not
+ * preferred over the ingested full-resolution render), falling back to the
+ * original content URL otherwise or when no full-resolution preview rendition
+ * is listed for the profile.
+ */
+function graphqlDisplaySource(token: RasterGraphqlToken): string | null {
+  if (token.displayPreference?.trim().toUpperCase() === 'PREVIEW') {
+    const preview = rasterDisplayPreviewUrl(token);
+    if (preview) {
+      return preview;
+    }
+  }
+  return graphqlContentUrl(token);
 }
 
 /**

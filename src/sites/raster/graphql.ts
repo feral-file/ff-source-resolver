@@ -1,5 +1,6 @@
 import { cleanFindingArtist } from '../../helpers';
 import type { FindingArtist } from '../../types';
+import type { RasterPreviewDimensions } from './preview';
 
 const RASTER_GRAPHQL_ENDPOINT = 'https://api.raster.art/graphql';
 /**
@@ -34,6 +35,8 @@ export interface RasterGraphqlToken {
   previewHash: string | null;
   previewType: string | null;
   contentType: string | null;
+  displayPreference: string | null;
+  dimensions: RasterPreviewDimensions | null;
 }
 
 /**
@@ -79,6 +82,11 @@ interface RasterArtworkWithTokensResponse {
             previewHash?: string | null;
             previewType?: string | null;
             contentType?: string | null;
+            displayPreference?: string | null;
+            dimensions?: {
+              width?: number | null;
+              height?: number | null;
+            } | null;
           } | null;
         } | null> | null;
       } | null;
@@ -99,7 +107,7 @@ const RASTER_ARTWORK_WITH_TOKENS_QUERY =
   ' tokens(first: $first, after: $after) {' +
   ' totalCount pageInfo { hasNextPage endCursor }' +
   ' nodes { chainId contractAddress tokenId tokenStandard name' +
-  ' media { contentUrl normalizedContentUrl previewHash previewType contentType } } } } }';
+  ' media { contentUrl normalizedContentUrl previewHash previewType contentType displayPreference dimensions { width height } } } } } }';
 
 /**
  * resolveRasterArtworkWithTokens resolves an artwork slug to its metadata and
@@ -199,6 +207,8 @@ export async function resolveRasterArtworkWithTokens(
         previewHash: row?.media?.previewHash ?? null,
         previewType: row?.media?.previewType ?? null,
         contentType: row?.media?.contentType ?? null,
+        displayPreference: row?.media?.displayPreference ?? null,
+        dimensions: graphqlDimensions(row?.media?.dimensions),
       };
       tokens.push(token);
       if (countsTowardLimit(token)) {
@@ -278,6 +288,28 @@ export function rasterEnrichmentArtwork(context: unknown): RasterArtworkWithToke
  * absent. The response is treated as untrusted even where Raster's schema
  * says non-null -- see `cleanFindingArtist` for the rules.
  */
+function graphqlDimensions(
+  dimensions: { width?: number | null; height?: number | null } | null | undefined
+): RasterPreviewDimensions | null {
+  const width =
+    typeof dimensions?.width === 'number' && Number.isFinite(dimensions.width) && dimensions.width > 0
+      ? dimensions.width
+      : null;
+  const height =
+    typeof dimensions?.height === 'number' &&
+    Number.isFinite(dimensions.height) &&
+    dimensions.height > 0
+      ? dimensions.height
+      : null;
+  if (width === null && height === null) {
+    return null;
+  }
+  return {
+    ...(width !== null ? { width } : {}),
+    ...(height !== null ? { height } : {}),
+  };
+}
+
 function graphqlArtist(artist: {
   name?: string | null;
   slug?: string | null;
