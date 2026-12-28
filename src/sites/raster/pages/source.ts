@@ -5,7 +5,11 @@ import type {
 } from '../../../types';
 import { rasterSupportedChain } from '../chain';
 import type { RasterArtworkWithTokens, RasterGraphqlToken } from '../graphql';
-import { rasterEnrichmentArtwork, resolveRasterArtworkWithTokens } from '../graphql';
+import {
+  rasterEnrichmentArtwork,
+  resolveRasterArtworkWithTokens,
+  resolveRasterTokenByRef,
+} from '../graphql';
 import {
   rasterDisplayPreviewUrl,
   rasterPlaybackUrl,
@@ -92,8 +96,18 @@ export async function resolveRasterArtworkSources(
     if (!requested) {
       return [];
     }
-    const detail = await fetchRasterToken(requested, fetchImpl);
-    const artworkSource = detail ? mediaSource(detail.metadata) : null;
+    // Check GraphQL `tokenByRef` alongside the keyless kit detail endpoint so
+    // direct token links honor `media.displayPreference` (which the kit REST
+    // schema does not carry) while still falling back cleanly to kit detail
+    // when GraphQL is unavailable or omits webapp content URLs.
+    const [graphqlToken, detail] = await Promise.all([
+      resolveRasterTokenByRef(requested, fetchImpl),
+      fetchRasterToken(requested, fetchImpl),
+    ]);
+    const artworkSource =
+      (graphqlToken ? graphqlDisplaySource(graphqlToken) : null) ??
+      (detail ? mediaSource(detail.metadata) : null) ??
+      (graphqlToken ? rasterPlaybackUrl(graphqlToken) : null);
     if (!artworkSource) {
       return [];
     }
@@ -101,10 +115,15 @@ export async function resolveRasterArtworkSources(
       {
         coords: requested,
         artworkSource,
-        ...optionalText('title', detail?.title),
+        ...optionalText('title', graphqlToken?.name, detail?.title),
         ...optionalText('description', detail?.description),
-        ...optionalThumbnail(detail?.metadata),
+        ...optionalUrl(
+          'thumbnail',
+          (graphqlToken ? rasterThumbnailUrl(graphqlToken) : null) ??
+            metadataThumbnail(detail?.metadata)
+        ),
         ...optionalMetadataUri(detail?.metadata),
+        ...optionalStandard(graphqlToken?.tokenStandard ?? null),
       },
     ];
   }
@@ -293,12 +312,6 @@ function optionalUrl(
 ): Partial<ArtworkSourceFinding> {
   const url = value ? browserContentUrl(value) : null;
   return url ? { [key]: url } : {};
-}
-
-function optionalThumbnail(
-  metadata: RasterMediaMetadata | null | undefined
-): Partial<ArtworkSourceFinding> {
-  return optionalUrl('thumbnail', metadataThumbnail(metadata));
 }
 
 function metadataThumbnail(metadata: RasterMediaMetadata | null | undefined): string | null {

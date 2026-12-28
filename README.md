@@ -138,7 +138,9 @@ profiles and `noop/1`. For width-tiered image profiles (`image/1`, `image/2*`,
 `image-pixelart/1*`), it selects the smallest listed rendition covering
 `dimensions` (defaulting to a 3600px target when dimensions are omitted, and
 keeping `image-pixelart/1*` at or above 2400px). `svg/1` follows the same
-`contentType` guard as `rasterThumbnailUrl`.
+`contentType` guard as `rasterThumbnailUrl`, and `gif/4+gif` takes `original`
+only when `contentType` is `gif` or omitted (falling back to `1500-anim.gif`
+otherwise).
 
 ## Declared DP-1 Playlists
 

@@ -49,7 +49,6 @@ const DISPLAY_STATIC_FILES: ReadonlyMap<string, string> = new Map([
   ['gif/1', '1500-anim.avif'],
   ['gif/2', '1500-anim.avif'],
   ['gif/3', '1500-anim.avif'],
-  ['gif/4+gif', 'original'],
   ['gif/5', '1500-anim.avif'],
   ['video/1', '1500.avif'],
   ['video/2', '1500.avif'],
@@ -144,6 +143,16 @@ export function rasterDisplayPreviewUrl(media: RasterPreviewMedia): string | nul
     const target =
       known === null ? DEFAULT_DISPLAY_TARGET_PX : Math.max(known, PIXELART_MIN_DISPLAY_PX);
     return bitsUrl(hash, `${String(pickWidth(IMAGE_2_WIDTHS, target))}.avif`);
+  }
+  if (key === 'gif/4+gif') {
+    // Raster's profile table lists `original` for `gif/4+gif` only when the
+    // original media is itself a GIF; fall back to the listed animated GIF
+    // rendition when `contentType` is stated and not `gif` (or null).
+    const file =
+      media.contentType === undefined || media.contentType?.toLowerCase() === 'gif'
+        ? 'original'
+        : '1500-anim.gif';
+    return bitsUrl(hash, file);
   }
   const file = DISPLAY_STATIC_FILES.get(key);
   if (file === undefined) {
